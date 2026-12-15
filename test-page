@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>MISSION PINK | Red Reveal</title>
+<style>
+:root{color-scheme:dark;font-family:Arial,Helvetica,sans-serif;background:#100e12;color:#f9f4f7}
+*{box-sizing:border-box}body{margin:0;min-height:100svh;background:radial-gradient(circle at top,#39202c,#100e12 55%)}
+main{max-width:760px;margin:auto;padding:24px 16px 40px}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #6d3b52;padding-bottom:15px;gap:10px}
+.brand{font-size:13px;font-weight:800;letter-spacing:2px}.brand b{color:#ff4693}.stamp{border:1px solid #e8407c;color:#ff88b0;font-size:10px;letter-spacing:1px;padding:6px 8px}
+h1{font-size:clamp(30px,7vw,48px);letter-spacing:1px;margin:24px 0 8px}p{color:#d2c6cf;line-height:1.55;margin:0 0 16px}.view{position:relative;border:1px solid #6d4056;border-radius:12px;background:#17151a;overflow:hidden;aspect-ratio:3/4;max-height:65svh;margin-top:16px}
+canvas{height:100%;width:100%;object-fit:contain;display:block}video{display:none}.empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#beabb6;padding:22px;pointer-events:none}
+button,.upload{appearance:none;border:1px solid #9d5475;background:#321e2a;color:#fff;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;padding:12px 15px;font-size:14px;font-weight:700;cursor:pointer;min-height:44px}
+button.primary,.upload.primary{background:#e82d7b;border-color:#e82d7b;color:white}button:disabled{opacity:.45;cursor:default}
+.controls{display:flex;gap:9px;flex-wrap:wrap;margin:14px 0}.upload input{display:none}.sliders{display:grid;grid-template-columns:1fr 1fr;gap:16px;background:#241922;padding:15px;border-radius:10px}
+label.range{display:block;font-size:13px;font-weight:bold}input[type=range]{width:100%;accent-color:#f23f87;margin-top:12px}.value{float:right;color:#f6a2c4}
+.status{font-size:12px;color:#f8a5c5;min-height:22px;margin:10px 0}.foot{font-size:12px;color:#9e8b97;border-top:1px solid #503244;margin-top:24px;padding-top:14px}
+</style>
+</head>
+<body><main>
+<header><div class="brand">testing<br><b>testing</b></div><div class="stamp">EYES ONLY</div></header>
+<h1>testing</h1>
+<p>Point your camera at the encrypted print. Use the controls to reveal the hidden transmission.</p>
+<div class="controls"><button class="primary" id="start">Start camera</button><button id="flip">Switch camera</button><button id="stop" disabled>Stop</button><label class="upload">Choose photo<input id="file" type="file" accept="image/*" /></label></div>
+<div class="view"><video id="video" autoplay muted playsinline></video><canvas id="canvas"></canvas><div class="empty" id="empty">Camera preview appears here.<br>Or choose a photograph to decode.</div></div>
+<div class="status" id="status" role="status" aria-live="polite">Camera remains on your device. No images are uploaded.</div>
+<div class="sliders"><label class="range">Contrast <span class="value" id="cv">1.8×</span><input id="contrast" type="range" min="0.5" max="6" step="0.1" value="1.8" /></label><label class="range">Brightness <span class="value" id="bv">0</span><input id="brightness" type="range" min="-120" max="120" step="1" value="0" /></label></div>
+<div class="controls"><button id="reset">Reset filter</button><button id="save">Save decoded image</button></div>
+<p class="foot">The filter displays the camera's red channel in grayscale, then adjusts contrast and brightness. Use HTTPS when publishing to enable camera access on phones.</p>
+</main>
+<script>
+(() => {
+ const video=document.getElementById('video'),canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+ const start=document.getElementById('start'),flip=document.getElementById('flip'),stop=document.getElementById('stop'),file=document.getElementById('file'),empty=document.getElementById('empty'),status=document.getElementById('status');
+ const contrast=document.getElementById('contrast'),brightness=document.getElementById('brightness'),cv=document.getElementById('cv'),bv=document.getElementById('bv');
+ let stream=null,raf=0,sourceImage=null,face='environment',lastTime=0;
+ const clamp=v=>Math.min(255,Math.max(0,v));
+ function setStatus(msg){status.textContent=msg;}
+ function updateValues(){cv.textContent=Number(contrast.value).toFixed(1)+'×';bv.textContent=brightness.value;}
+ function process(){const w=canvas.width,h=canvas.height;if(!w||!h)return;let image=ctx.getImageData(0,0,w,h),d=image.data,c=+contrast.value,b=+brightness.value;for(let i=0;i<d.length;i+=4){let r=clamp((d[i]-128)*c+128+b);d[i]=r;d[i+1]=r;d[i+2]=r;}ctx.putImageData(image,0,0);}
+ function drawSource(source,w,h){if(!w||!h)return;const max=960;const scale=Math.min(1,max/Math.max(w,h));const tw=Math.round(w*scale),th=Math.round(h*scale);if(canvas.width!==tw||canvas.height!==th){canvas.width=tw;canvas.height=th;}ctx.drawImage(source,0,0,tw,th);process();empty.style.display='none';}
+ function render(t){if(!stream)return;if(t-lastTime>40&&video.readyState>=2){drawSource(video,video.videoWidth,video.videoHeight);lastTime=t;}raf=requestAnimationFrame(render);}
+ function closeCamera(){cancelAnimationFrame(raf);if(stream)stream.getTracks().forEach(track=>track.stop());stream=null;video.srcObject=null;stop.disabled=true;}
+ async function openCamera(){closeCamera();sourceImage=null;if(!navigator.mediaDevices?.getUserMedia){setStatus('Camera unavailable. Open this page through HTTPS, or use Choose photo.');return;}try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:face},width:{ideal:1280},height:{ideal:720}}});video.srcObject=stream;await video.play();stop.disabled=false;setStatus('Live camera active. Point at your printed message.');raf=requestAnimationFrame(render);}catch(e){setStatus('Cannot open camera: '+e.message+' — check browser permission and HTTPS.');}}
+ start.addEventListener('click',openCamera);flip.addEventListener('click',()=>{face=face==='environment'?'user':'environment';openCamera();});stop.addEventListener('click',()=>{closeCamera();setStatus('Camera stopped.');});
+ function redrawPhoto(){if(sourceImage)drawSource(sourceImage,sourceImage.naturalWidth,sourceImage.naturalHeight);}
+ file.addEventListener('change',()=>{const f=file.files?.[0];if(!f)return;closeCamera();const u=URL.createObjectURL(f),img=new Image();img.onload=()=>{sourceImage=img;redrawPhoto();URL.revokeObjectURL(u);setStatus('Photo loaded and decoded. Adjust contrast for the clearest text.');};img.onerror=()=>{URL.revokeObjectURL(u);setStatus('Cannot read that image.');};img.src=u;});
+ [contrast,brightness].forEach(input=>input.addEventListener('input',()=>{updateValues();redrawPhoto();}));
+ document.getElementById('reset').addEventListener('click',()=>{contrast.value='1.8';brightness.value='0';updateValues();redrawPhoto();});
+ document.getElementById('save').addEventListener('click',()=>{if(empty.style.display!=='none'){setStatus('Start a camera or choose an image first.');return;}const a=document.createElement('a');a.download='mission-pink-decoded.png';a.href=canvas.toDataURL('image/png');a.click();});
+ updateValues();
+})();
+</script></body></html>
